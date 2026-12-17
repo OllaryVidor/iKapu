@@ -4,6 +4,8 @@
 
 iKapu saves your photos and videos in formats Windows can open, and checks every file after copying it.
 
+[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-007AFF?style=for-the-badge)](https://github.com/OllaryVidor/iKapu/releases/latest)
+
 **Completely free, with every feature included:**
 
 - no subscription and nothing to buy
@@ -36,7 +38,7 @@ You need:
 
 Then:
 
-1. Start `iKapu.exe`. Keep it in its folder, because it needs the files next to it.
+1. [Download](https://github.com/OllaryVidor/iKapu/releases/latest) the ZIP file, extract all of it, and start `iKapu.exe`. Keep it in its folder, because it needs the files next to it.
 2. Connect the iPhone, unlock it, and tap **Trust** if it asks.
 3. Click **Start Transfer** to copy everything new, or **Choose** to pick photos and videos yourself.
 
