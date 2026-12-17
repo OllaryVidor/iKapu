@@ -38,7 +38,7 @@ You need:
 
 Then:
 
-1. [Download](https://github.com/OllaryVidor/iKapu/releases/latest) the ZIP file, extract all of it, and start `iKapu.exe`. Keep it in its folder, because it needs the files next to it.
+1. [Download](https://github.com/OllaryVidor/iKapu/releases/latest) and extract the ZIP, then start `iKapu.exe`. Don't move it out of its folder.
 2. Connect the iPhone, unlock it, and tap **Trust** if it asks.
 3. Click **Start Transfer** to copy everything new, or **Choose** to pick photos and videos yourself.
 
