@@ -90,6 +90,10 @@ No. iKapu only reads from it. It never deletes or modifies your photos.
 
 Only to the folder you choose on your PC. iKapu doesn't upload anything.
 
+## Feedback
+
+Found a problem or have an idea? [Open an issue](https://github.com/OllaryVidor/iKapu/issues). For problems, please include your iKapu version (top right corner of the window), your iPhone model and iOS version, and what happened.
+
 ## Running from source
 
 Requires Python 3.12 on Windows.

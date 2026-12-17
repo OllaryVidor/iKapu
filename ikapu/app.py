@@ -12,6 +12,7 @@ from tkinter import filedialog
 
 import customtkinter as ctk
 
+from . import __version__
 from .device import DeviceError, IPhone, apple_support_installed, is_connected
 from .gallery import Gallery, build_items
 from .texts import t as tr
@@ -73,6 +74,7 @@ class App(ctk.CTk):
         self.convert = ctk.BooleanVar(value=cfg.get("convert", True))
         self.keep = ctk.BooleanVar(value=cfg.get("keep_originals", True))
 
+        self.fit_job = None
         self._build()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(100, self._pump)
@@ -118,11 +120,14 @@ class App(ctk.CTk):
         self.scroll.pack(fill="both", expand=True)
         wrap = ctk.CTkFrame(self.scroll, fg_color="transparent")
         wrap.pack(fill="both", expand=True, padx=22, pady=(0, 16))
-        wrap.bind("<Configure>", lambda e: self.after_idle(self._fit_scrollbar))
-        self.scroll._parent_canvas.bind("<Configure>", lambda e: self.after_idle(self._fit_scrollbar), add="+")
+        wrap.bind("<Configure>", self._queue_fit)
+        self.scroll._parent_canvas.bind("<Configure>", self._queue_fit, add="+")
 
-        ctk.CTkLabel(wrap, text=tr("tagline"), font=self.font(14), height=20, text_color=LABEL,
-                     anchor="w").pack(fill="x", padx=16, pady=(12, 0))
+        head = ctk.CTkFrame(wrap, fg_color="transparent")
+        head.pack(fill="x", padx=16, pady=(12, 0))
+        ctk.CTkLabel(head, text=tr("tagline"), font=self.font(14), height=20, text_color=LABEL).pack(side="left")
+        ctk.CTkLabel(head, text=f"v{__version__}", font=self.font(12), height=20,
+                     text_color=SECONDARY).pack(side="right")
         card = self._section(wrap, tr("sec_device"))
         row = ctk.CTkFrame(card, fg_color="transparent")
         row.pack(fill="x", padx=16, pady=12)
@@ -436,7 +441,13 @@ class App(ctk.CTk):
             self.start_btn.configure(text=tr("start"), hover_color=BLUE_HOVER)
             self._set_start_enabled(self.phone.info is not None)
 
+    def _queue_fit(self, _e=None) -> None:
+        if self.fit_job:
+            self.after_cancel(self.fit_job)
+        self.fit_job = self.after(60, self._fit_scrollbar)
+
     def _fit_scrollbar(self) -> None:
+        self.fit_job = None
         canvas = self.scroll._parent_canvas
         bbox = canvas.bbox("all")
         fits = not bbox or bbox[3] - bbox[1] <= canvas.winfo_height()
