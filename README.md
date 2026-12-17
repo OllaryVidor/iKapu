@@ -2,7 +2,14 @@
 
 **Copy photos and videos from your iPhone to your Windows PC, over a USB cable.**
 
-iKapu saves your photos and videos in formats Windows can open, and checks every file after copying it. No account, no cloud, no paid extensions.
+iKapu saves your photos and videos in formats Windows can open, and checks every file after copying it.
+
+**Completely free, with every feature included:**
+
+- no subscription and nothing to buy
+- no limit on the number or size of files
+- no trial period, no locked features, no ads
+- no account needed
 
 <img src="docs/screenshot.png" alt="iKapu main window" width="480">
 
@@ -16,6 +23,8 @@ Copying from an iPhone in File Explorer can stop halfway or leave you with damag
 | A file arrives incomplete or damaged | Checks the size and checksum of every file, and tries up to 3 times |
 | HEIC photos and HEVC videos don't open on Windows | Can convert them to JPG and MP4 |
 | You copy the same files again and again | Remembers what was already transferred |
+
+Many iPhone transfer programs are paid, or stop after a certain number of files until you upgrade. iKapu has no paid version, so there is nothing to upgrade to.
 
 ## Getting started
 
