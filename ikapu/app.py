@@ -19,11 +19,11 @@ import customtkinter as ctk
 from . import __version__, updater
 from .alert import Alert
 from .crossfade import crossfade
-from .device import DeviceError, IPhone, apple_support_installed, is_connected
+from .device import DeviceError, IPhone, apple_service_running, find_apple_app, is_connected
 from .gallery import Gallery, build_items
 from .texts import t as tr
 from .preview import cleanup_stale
-from .widgets import IOSSwitch, set_icon, theme_icon
+from .widgets import ChildWindow, IOSSwitch, paint_titlebar, set_icon, theme_icon
 from .theme import *  # noqa: F403
 from .transfer import Options, Progress, Summary, Transfer, _fmt_size, load_state
 
@@ -158,7 +158,7 @@ class App(ctk.CTk):
         row.pack(fill="x", padx=16, pady=12)
         self.dot = ctk.CTkLabel(row, text="●", font=self.font(16), text_color=GRAY_DOT, width=18)
         self.dot.pack(side="left", anchor="n", pady=(1, 0))
-        self.install_btn = self._link(row, tr("install"), lambda: os.startfile(APPLE_STORE_URL))
+        self.install_btn = self._link(row, tr("install"), self._apple_action)
         txt = ctk.CTkFrame(row, fg_color="transparent")
         txt.pack(side="left", fill="x", expand=True, padx=(8, 0))
         self.dev_title = ctk.CTkLabel(txt, text=tr("dev_none"), font=self.font(15, "bold"),
@@ -268,13 +268,7 @@ class App(ctk.CTk):
         if not self._window_exists:
             super()._windows_set_titlebar_color(color_mode)
             return
-        hwnd = ctypes.windll.user32.GetParent(self.winfo_id())
-        value = ctypes.c_int(color_mode.lower() == "dark")
-        for attribute in (20, 19):
-            if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(value), 4) == 0:
-                break
-        for active in (0, 1):
-            ctypes.windll.user32.SendMessageW(hwnd, 0x86, active, 0)
+        paint_titlebar(self, color_mode)
 
     def _open_readme(self, _e=None) -> None:
         webbrowser.open(f"{REPO_URL}#readme")
@@ -366,12 +360,11 @@ class App(ctk.CTk):
         if self.log_win and self.log_win.winfo_exists():
             self.log_win.lift()
             return
-        self.log_win = ctk.CTkToplevel(self)
+        self.log_win = ChildWindow(self)
         self.log_win.title(tr("log"))
         set_icon(self.log_win)
         self.log_win.geometry("560x380")
         self.log_win.configure(fg_color=BG)
-        self.log_win.transient(self)
         self.log_box = ctk.CTkTextbox(self.log_win, font=ctk.CTkFont(family="Consolas", size=12),
                                       fg_color=CARD, text_color=LABEL, wrap="word", corner_radius=12)
         self.log_box.pack(fill="both", expand=True, padx=16, pady=16)
@@ -388,6 +381,11 @@ class App(ctk.CTk):
 
     def _set_device(self, state: str, detail=None) -> None:
         ready = state == "ok"
+        if state == "open":
+            self.apple_target = detail[1]
+            detail = tr("dev_open_sub", app=detail[0])
+        elif state == "apple":
+            self.apple_target = APPLE_STORE_URL
         if ready:
             title = detail.name
             sub = "  ·  ".join(x for x in (detail.model, f"iOS {detail.ios}", tr("dev_connected")) if x)
@@ -398,7 +396,8 @@ class App(ctk.CTk):
         self.dev_title.configure(text=title)
         self.dev_sub.configure(text=sub)
         self.dot.configure(text_color=color)
-        if state == "apple":
+        if state in ("apple", "open"):
+            self.install_btn.configure(text=tr("install" if state == "apple" else "open_app"))
             self.install_btn.pack(side="right")
         else:
             self.install_btn.pack_forget()
@@ -486,8 +485,20 @@ class App(ctk.CTk):
                         self.phone.close()
                         self.phone.info = None
                         self.events.put(("files", []))
-                    self.events.put(("device", "none" if apple_support_installed() else "apple"))
+                    self.events.put(self._apple_state())
             time.sleep(2)
+
+    def _apple_state(self) -> tuple:
+        if apple_service_running():
+            return "device", "none"
+        app = find_apple_app()
+        return ("device", "open", app) if app else ("device", "apple")
+
+    def _apple_action(self) -> None:
+        try:
+            os.startfile(self.apple_target)
+        except OSError:
+            os.startfile(APPLE_STORE_URL)
 
     def _start_or_stop(self) -> None:
         if self.transfer:

@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+import winreg
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,6 +27,7 @@ FAILED_ARG = "--update-failed"
 TMP_PREFIX = "ikapu_update_"
 EXE = "iKapu.exe"
 PARTS = ("_internal", EXE)
+UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\iKapu_is1"
 
 
 class UpdateError(Exception):
@@ -198,9 +200,22 @@ def finish_update(target: Path, pid: int) -> None:
         _launch(target / EXE)
 
 
+def _sync_installed_version() -> None:
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY, 0,
+                            winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
+            location = winreg.QueryValueEx(key, "InstallLocation")[0]
+            if (Path(location).resolve() == app_dir()
+                    and winreg.QueryValueEx(key, "DisplayVersion")[0] != __version__):
+                winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, __version__)
+    except OSError:
+        pass
+
+
 def cleanup() -> None:
     if not is_frozen():
         return
+    _sync_installed_version()
     leftovers = [app_dir() / f"{p}{end}" for p in PARTS for end in (".old", ".new")]
     leftovers += Path(tempfile.gettempdir()).glob(TMP_PREFIX + "*")
 

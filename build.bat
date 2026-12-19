@@ -14,6 +14,10 @@ cd /d "%~dp0"
   run.py || exit /b 1
 copy /y LICENSE dist\iKapu\LICENSE.txt >nul
 copy /y build\THIRD_PARTY_LICENSES.txt dist\iKapu\ >nul
+set ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe
+if not exist "%ISCC%" set ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe
+for /f %%v in ('.venv\Scripts\python.exe -c "import ikapu; print(ikapu.__version__)"') do set VERSION=%%v
+if exist "%ISCC%" "%ISCC%" /Qp /DVersion=%VERSION% tools\installer.iss || exit /b 1
 echo.
 echo Done: dist\iKapu\iKapu.exe
 pause

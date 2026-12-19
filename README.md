@@ -34,15 +34,17 @@ You need:
 
 - Windows 10 or 11 (64-bit)
 - a USB cable
-- Apple's free **Apple Devices** app (or iTunes), which lets Windows talk to the iPhone. If it is missing, iKapu shows an **Install** button.
+- Apple's free **Apple Devices** app (or iTunes), which lets Windows talk to the iPhone. If it is missing or not running, iKapu shows an **Install** or **Open** button.
 
 Then:
 
-1. [Download](https://github.com/OllaryVidor/iKapu/releases/latest) the ZIP, extract all of it, and start `iKapu.exe` from the extracted folder.
+1. [Download](https://github.com/OllaryVidor/iKapu/releases/latest) the file ending in `-setup.exe`, open it, and click **Install**.
 2. Connect the iPhone, unlock it, and tap **Trust** if it asks.
 3. Click **Start Transfer** to copy everything new, or **Choose** to pick photos and videos yourself.
 
 > **Windows shows a blue warning?** That is because iKapu is not digitally signed yet. Click **More info**, then **Run anyway**.
+
+**Prefer not to install?** Download the ZIP instead, extract all of it, and start `iKapu.exe` from the extracted folder. Keep it in that folder, because it doesn't work without the files next to it.
 
 ## Choosing photos and videos
 
@@ -64,6 +66,13 @@ Existing files are never overwritten. If a name is already taken, the new file g
 Click the moon or sun icon in the top right corner to switch between light and dark mode.
 
 ## Good to know
+
+### Why doesn't iKapu see my iPhone?
+
+1. Open **Apple Devices** or **iTunes** and leave it open. If it asks you to sign in, you can try closing that window first.
+2. Unplug the iPhone, connect it again, unlock it, and tap **Trust** if it asks.
+
+File Explorer may show the iPhone even when Apple's app is not running, but iKapu needs the app.
 
 ### Why do I see fewer photos than on my iPhone?
 
@@ -117,9 +126,10 @@ When a new version is available, iKapu tells you when you start it. Click **Upda
 
 If that doesn't work, update by hand:
 
-1. [Download](https://github.com/OllaryVidor/iKapu/releases/latest) the new ZIP.
-2. Close iKapu.
-3. Extract the ZIP over the old folder, and replace the files when Windows asks.
+1. Close iKapu.
+2. [Download](https://github.com/OllaryVidor/iKapu/releases/latest) the new `-setup.exe` and open it. It replaces the old version.
+
+If you use the ZIP version, extract the new ZIP over the old folder instead, and replace the files when Windows asks.
 
 Your settings and the list of transferred files are kept.
 

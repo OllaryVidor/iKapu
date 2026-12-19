@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ctypes
 import math
 import tkinter as tk
 from pathlib import Path
@@ -31,7 +32,6 @@ def _native_icon(win, icon: Path) -> None:
         return
     win.iconbitmap(str(icon))
     try:
-        import ctypes
         u = ctypes.windll.user32
         hwnd = u.GetParent(win.winfo_id()) or win.winfo_id()
         for which, metric in ((1, 11), (0, 49)):
@@ -48,6 +48,33 @@ def set_icon(win) -> None:
     if icon.exists():
         _native_icon(win, icon)
         win.after(300, lambda: _native_icon(win, icon))
+
+
+def paint_titlebar(win, mode: str) -> None:
+    hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
+    value = ctypes.c_int(mode.lower() == "dark")
+    for attribute in (20, 19):
+        if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(value), 4) == 0:
+            break
+    active = ctypes.windll.user32.GetForegroundWindow() == hwnd
+    for state in (not active, active):
+        ctypes.windll.user32.SendMessageW(hwnd, 0x86, int(state), 0)
+
+
+class ChildWindow(ctk.CTkToplevel):
+    def __init__(self, master) -> None:
+        super().__init__(master)
+        self.withdraw()
+        self.transient(master)
+        self.after_idle(self._reveal)
+
+    def _reveal(self) -> None:
+        self.update_idletasks()
+        paint_titlebar(self, ctk.get_appearance_mode())
+        self.deiconify()
+
+    def _windows_set_titlebar_color(self, color_mode: str) -> None:
+        paint_titlebar(self, color_mode)
 
 
 class IOSSwitch(tk.Canvas):

@@ -19,7 +19,7 @@ from .texts import format_date, t as tr
 from .theme import BG, BLUE, BLUE_HOVER, CARD, LABEL, SECONDARY, SEPARATOR, pick
 from .transfer import _fmt_size, file_key
 from .preview import MediaCache, Preview
-from .widgets import IOSSegmented, set_icon
+from .widgets import ChildWindow, IOSSegmented, set_icon
 
 FILTERS = ["gal_all", "gal_photos", "gal_videos", "gal_new"]
 
@@ -68,7 +68,7 @@ def _font(size: int, bold: bool = False) -> ImageFont.ImageFont:
     return ImageFont.load_default()
 
 
-class Gallery(ctk.CTkToplevel):
+class Gallery(ChildWindow):
     def __init__(self, master, phone: IPhone, items: list[Item], selected: set[str],
                  family: str, on_done: Callable[[set[str] | None], None]) -> None:
         super().__init__(master)
@@ -77,7 +77,6 @@ class Gallery(ctk.CTkToplevel):
         self.configure(fg_color=BG)
         self.geometry(f"900x{min(760, self.winfo_screenheight() - 90)}+40+20")
         self.minsize(560, 420)
-        self.transient(master)
 
         self.phone = phone
         self.media = MediaCache(phone)

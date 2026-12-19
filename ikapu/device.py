@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import posixpath
+import re
+import socket
 import threading
 import winreg
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Iterator, Optional
 
 from pymobiledevice3 import usbmux
@@ -27,6 +30,8 @@ CHUNK = 1024 * 1024
 SKIP_EXT = {".aae", ".plist", ".db", ".sqlite"}
 ICLOUD_EXT = {".jpg", ".jpeg", ".heic", ".heif", ".png", ".gif", ".webp", ".tif", ".tiff", ".dng",
               ".mov", ".mp4", ".m4v"}
+PACKAGES_KEY = (r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion"
+                r"\AppModel\Repository\Packages")
 
 _loop = asyncio.new_event_loop()
 threading.Thread(target=_loop.run_forever, daemon=True, name="ikapu-device").start()
@@ -84,21 +89,47 @@ def is_connected() -> bool:
         return False
 
 
-def apple_support_installed() -> bool:
+def apple_service_running() -> bool:
     try:
-        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
-                                       r"SYSTEM\CurrentControlSet\Services\Apple Mobile Device Service"))
-        return True
+        with socket.create_connection(usbmux.MuxConnection.ITUNES_HOST, timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def _store_app(package: str) -> Optional[str]:
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, PACKAGES_KEY) as key:
+            names = [winreg.EnumKey(key, i) for i in range(winreg.QueryInfoKey(key)[0])]
+            for name in names:
+                if not name.startswith(package + "_"):
+                    continue
+                with winreg.OpenKey(key, name) as entry:
+                    root = winreg.QueryValueEx(entry, "PackageRootFolder")[0]
+                manifest = Path(root, "AppxManifest.xml").read_text("utf-8-sig")
+                app = re.search(r"<Application\s[^>]*?\bId=\"([^\"]+)\"", manifest)
+                if app:
+                    return f"shell:AppsFolder\\{package}_{name.rsplit('_', 1)[1]}!{app[1]}"
     except OSError:
         pass
-    packages = (r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion"
-                r"\AppModel\Repository\Packages")
+    return None
+
+
+def _desktop_itunes() -> Optional[str]:
     try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, packages) as key:
-            names = [winreg.EnumKey(key, i) for i in range(winreg.QueryInfoKey(key)[0])]
+        path = winreg.QueryValue(winreg.HKEY_LOCAL_MACHINE,
+                                 r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\iTunes.exe").strip('"')
     except OSError:
-        return True
-    return any(n.startswith(("AppleInc.AppleDevices_", "AppleInc.iTunes_")) for n in names)
+        return None
+    return path if Path(path).is_file() else None
+
+
+def find_apple_app() -> Optional[tuple[str, str]]:
+    for name, target in (("Apple Devices", _store_app("AppleInc.AppleDevices")),
+                         ("iTunes", _store_app("AppleInc.iTunes") or _desktop_itunes())):
+        if target:
+            return name, target
+    return None
 
 
 class IPhone:
