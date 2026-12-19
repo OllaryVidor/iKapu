@@ -535,16 +535,6 @@ class Gallery(ChildWindow):
         if it.live:
             d.text((round(6 * s), round(5 * s)), "LIVE", fill="white", font=f, stroke_width=1,
                    stroke_fill=(0, 0, 0, 90))
-        if it.done:
-            label = tr("gal_transferred")
-            w = d.textlength(label, font=f)
-            px, py = round(6 * s), round(3 * s)
-            x0 = round((22 if it.video else 5) * s)
-            x1 = x0 + w + 2 * px
-            y1 = img.height - round(5 * s)
-            y0 = y1 - round(11 * s) - 2 * py
-            d.rounded_rectangle((x0, y0, x1, y1), radius=(y1 - y0) // 2, fill=(0, 0, 0, 140))
-            d.text(((x0 + x1) / 2, (y0 + y1) / 2), label, fill="white", font=f, anchor="mm")
         return img
 
     def _poll_results(self) -> None:

@@ -129,7 +129,6 @@ TEXTS = {
     "gal_empty": "Nothing to show",
     "gal_selected": "{n} selected",
     "gal_none_selected": "None selected",
-    "gal_transferred": "Transferred",
     "select": "Select",
     "deselect": "Deselect",
 
