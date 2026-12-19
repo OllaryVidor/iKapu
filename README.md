@@ -4,7 +4,7 @@
 
 iKapu saves your photos and videos in formats Windows can open, and checks every file after copying it.
 
-<a href="https://github.com/OllaryVidor/iKapu/releases/latest"><img src="docs/download.svg" alt="Download for Windows" width="260" height="48"></a>
+<a href="https://github.com/OllaryVidor/iKapu/releases/latest"><img src="docs/download.svg" alt="Download for Windows" width="260" height="48"></a>&nbsp;&nbsp;<a href="https://revolut.me/vidor_o?note=iKapu"><img src="docs/support.svg" alt="Support iKapu" width="180" height="48"></a>
 
 **Completely free, with every feature included:**
 
@@ -136,6 +136,10 @@ Your settings and the list of transferred files are kept.
 ## Feedback
 
 Found a problem or have an idea? Click **Feedback** at the bottom of the iKapu window, or [write here](https://github.com/OllaryVidor/iKapu/issues/new). A free GitHub account is needed.
+
+## Support iKapu
+
+iKapu is free, with every feature included. If it saved you some time, you can [leave a tip through Revolut](https://revolut.me/vidor_o?note=iKapu). It's completely optional.
 
 ## Running from source
 
