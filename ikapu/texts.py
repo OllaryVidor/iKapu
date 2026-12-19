@@ -96,8 +96,11 @@ TEXTS = {
     "tr_copying": "Copying: {name}",
     "tr_incomplete": "incomplete transfer ({got}/{want} bytes)",
     "tr_checksum": "checksum mismatch",
-    "tr_gave_up": "{name}: failed after {n} attempts ({err}).",
-    "tr_retry": "{name}: error ({err}), retrying…",
+    "tr_gave_up": "{name}: copy failed after {n} attempts ({err}).",
+    "tr_recovered": "{name}: copied successfully after retrying.",
+    "tr_waiting": "Device disconnected. Connect it again to continue.",
+    "tr_resumed": "Device connected again, continuing.",
+    "tr_retry": "{name}: copy failed ({err}), retrying…",
     "tr_space": "Not enough space: about {need} needed, {free} free.",
     "ffmpeg_error": "ffmpeg error",
 

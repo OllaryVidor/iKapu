@@ -4,6 +4,7 @@ import ctypes
 import json
 import os
 import queue
+import re
 import sys
 import threading
 import time
@@ -17,6 +18,7 @@ import customtkinter as ctk
 
 from . import __version__, updater
 from .alert import Alert
+from .crossfade import crossfade
 from .device import DeviceError, IPhone, apple_support_installed, is_connected
 from .gallery import Gallery, build_items
 from .texts import t as tr
@@ -88,6 +90,8 @@ class App(ctk.CTk):
 
         self.last_phone = None
         self.fit_job = None
+        self.msg_job = None
+        self.fading = False
         self._build()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(100, self._pump)
@@ -248,11 +252,17 @@ class App(ctk.CTk):
         self._update_selection_ui()
 
     def _toggle_theme(self, _e=None) -> None:
+        if self.fading:
+            return
+        self.fading = True
         mode = "light" if ctk.get_appearance_mode() == "Dark" else "dark"
         system = "dark" if ctk.AppearanceModeTracker.detect_appearance_mode() == 1 else "light"
         self.theme = "system" if mode == system else mode
-        ctk.set_appearance_mode(self.theme)
         self._persist()
+        crossfade(self, lambda: ctk.set_appearance_mode(self.theme), self._theme_done)
+
+    def _theme_done(self) -> None:
+        self.fading = False
 
     def _windows_set_titlebar_color(self, color_mode: str) -> None:
         if not self._window_exists:
@@ -331,8 +341,26 @@ class App(ctk.CTk):
         if not self.msg_row.winfo_manager():
             self.msg_row.pack(fill="x", padx=16, pady=(0, 10))
             self.log_btn.pack(side="right")
-        short = msg if len(msg) <= 60 else msg[:59] + "…"
+        if self.msg_job:
+            self.after_cancel(self.msg_job)
+            self.msg_job = None
+        if self.transfer and level in ("ok", "info"):
+            self.msg_job = self.after(6000, self._clear_message)
+        short = self._shorten(re.sub(r" \([^()]*\)", "", msg))
         self.last_msg.configure(text=short, text_color=LOG_COLORS[level] if level != "info" else SECONDARY)
+
+    def _shorten(self, text: str) -> str:
+        font = self.last_msg.cget("font")
+        room = 600 - 2 * 22 - 2 * 16 - 20
+        if font.measure(text) <= room:
+            return text
+        while text and font.measure(text + "…") > room:
+            text = text[:-1]
+        return text.rstrip() + "…"
+
+    def _clear_message(self) -> None:
+        self.msg_job = None
+        self.last_msg.configure(text="")
 
     def _open_log(self) -> None:
         if self.log_win and self.log_win.winfo_exists():

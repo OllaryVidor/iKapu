@@ -87,7 +87,9 @@ To copy something again, select it with **Choose**.
 
 ### What happens if the transfer is interrupted?
 
-Nothing is lost. Start the transfer again and it continues with the remaining files.
+Nothing is lost. If the cable is disconnected, iKapu waits, and continues by itself when you connect the iPhone again.
+
+If you stopped it or closed iKapu, click **Start Transfer** again. It continues with the remaining files.
 
 ### Why does a video take so long?
 
@@ -144,5 +146,11 @@ python -m venv .venv
 [Pillow](https://github.com/python-pillow/Pillow) ·
 [pillow-heif](https://github.com/bigcat88/pillow_heif) ·
 [FFmpeg](https://ffmpeg.org)
+
+## License
+
+iKapu is free software under the [GNU General Public License v3.0](LICENSE). You may use, share and change it. If you share a changed version, it must be under the same license, with its source code.
+
+The licenses of the components it uses are in `THIRD_PARTY_LICENSES.txt`, next to `iKapu.exe`.
 
 iKapu is not affiliated with Apple. iPhone, iCloud and Live Photos are trademarks of Apple Inc.

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import convert
-from .device import IPhone, RemoteFile
+from .device import IPhone, RemoteFile, is_connected
 from .texts import t as tr
 
 RETRIES = 3
@@ -63,7 +63,8 @@ class Transfer:
         self.p = Progress()
         self.meta_dir = opts.dest / ".ikapu"
         self.tmp_dir = self.meta_dir / "tmp"
-        self.state_file = state_path(phone.info.udid)
+        self.udid = phone.info.udid
+        self.state_file = state_path(self.udid)
         self.state: dict[str, str] = {}
 
     def cancel(self) -> None:
@@ -214,7 +215,10 @@ class Transfer:
         part = dst.with_name(dst.name + ".part")
         start_bytes = self.p.done_bytes
 
-        for attempt in range(1, RETRIES + 1):
+        attempt = 0
+        retried = False
+        while attempt < RETRIES:
+            attempt += 1
             self._check_cancel()
             self.p.done_bytes = start_bytes
             try:
@@ -239,23 +243,47 @@ class Transfer:
                 if _sha256(part) != h.hexdigest():
                     raise IOError(tr("tr_checksum"))
                 part.replace(dst)
+                if retried:
+                    self.log(tr("tr_recovered", name=f.name), "ok")
                 return dst
             except Cancelled:
                 part.unlink(missing_ok=True)
                 raise
             except Exception as e:
                 part.unlink(missing_ok=True)
+                if self._wait_for_phone():
+                    attempt = 0
+                    retried = False
+                    self.p.stage = tr("tr_copying", name=f.name)
+                    continue
                 if attempt == RETRIES:
                     self.log(tr("tr_gave_up", name=f.name, n=RETRIES, err=e), "error")
                     self.p.done_bytes = start_bytes + f.size
                     return None
                 self.log(tr("tr_retry", name=f.name, err=e), "warn")
-                time.sleep(1.5)
-                try:
-                    self.phone.reconnect()
-                except Exception:
-                    pass
+                retried = True
         return None
+
+    def _reconnect(self) -> bool:
+        try:
+            self.phone.reconnect()
+        except Exception:
+            return False
+        return self.phone.info.udid == self.udid
+
+    def _wait_for_phone(self) -> bool:
+        time.sleep(1.5)
+        if is_connected() and self._reconnect():
+            return False
+        self.p.stage = tr("tr_waiting")
+        self.on_progress(self.p)
+        self.log(tr("tr_waiting"), "warn")
+        while not (is_connected() and self._reconnect()):
+            for _ in range(10):
+                self._check_cancel()
+                time.sleep(0.2)
+        self.log(tr("tr_resumed"), "ok")
+        return True
 
     def _prepare(self) -> None:
         self.opts.dest.mkdir(parents=True, exist_ok=True)
