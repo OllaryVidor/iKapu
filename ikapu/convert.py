@@ -56,34 +56,41 @@ def _probe(path: Path) -> str:
     return r.stderr
 
 
+def _main_video(info: str) -> str:
+    return next((line for line in info.splitlines() if "Video: " in line), "")
+
+
 def is_hevc(path: Path) -> bool:
-    return bool(re.search(r"Video: (hevc|h265)", _probe(path)))
+    return bool(re.search(r"Video: (hevc|h265)", _main_video(_probe(path))))
 
 
-def hdr_transfer(path: Path) -> str | None:
-    info = _probe(path)
+def hdr_transfer(info: str) -> str | None:
+    line = _main_video(info)
     for name in ("arib-std-b67", "smpte2084"):
-        if name in info:
+        if name in line:
             return name
     return None
 
 
 def video_is_hdr(path: Path) -> bool:
     info = _probe(path)
-    return hdr_transfer(path) is not None or bool(re.search(r"Video: .*p10", info))
+    return hdr_transfer(info) is not None or "p10" in _main_video(info)
+
+
+def hdr_filter(transfer: str) -> str:
+    return (f"zscale=tin={transfer}:pin=bt2020:min=bt2020nc:t=linear:npl=203,format=gbrpf32le,"
+            "zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p")
 
 
 def hevc_to_h264(src: Path, dst: Path) -> None:
     tmp = dst.with_suffix(".part.mp4")
-    video = ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p"]
-    hdr = hdr_transfer(src)
+    video = ["-c:v", "libx264", "-crf", "18", "-preset", "veryfast", "-pix_fmt", "yuv420p"]
+    hdr = hdr_transfer(_probe(src))
     if hdr:
-        vf = (f"zscale=tin={hdr}:pin=bt2020:min=bt2020nc:t=linear:npl=100,format=gbrpf32le,"
-              "zscale=p=bt709,tonemap=tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p")
-        video = ["-vf", vf] + video + ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
+        video = ["-vf", hdr_filter(hdr)] + video + ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
     cmd = [
         _ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(src),
-        "-map", "0:v:0", "-map", "0:a?", "-fps_mode", "passthrough", *video,
+        "-map", "0:v:0", "-map", "0:a:0?", "-fps_mode", "passthrough", *video,
         "-c:a", "aac", "-b:a", "192k",
         "-map_metadata", "0", "-movflags", "+faststart+use_metadata_tags",
         str(tmp),

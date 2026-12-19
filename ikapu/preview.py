@@ -17,7 +17,10 @@ import customtkinter as ctk
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageTk
 
 from . import convert
+from .info import InfoPanel, MediaInfo, info_icons, read_photo, read_video
 from .texts import format_datetime, t as tr
+from .transfer import _fmt_size
+from .volume import VolumeControl, set_system_volume
 from .widgets import SS, ChevronButton
 
 DARK = "#0B0B0C"
@@ -59,6 +62,7 @@ class MediaCache:
         self.files: OrderedDict[str, Path] = OrderedDict()
         self.wavs: dict[str, Path | None] = {}
         self.probes: dict[str, str] = {}
+        self.infos: dict[str, MediaInfo] = {}
         self.progress: dict[str, float] = {}
         self._lock = threading.Lock()
         self._keys: dict[str, threading.Lock] = {}
@@ -83,7 +87,9 @@ class MediaCache:
             img = self.cached_image(f.path)
             if img is not None:
                 return img
-            img = ImageOps.exif_transpose(Image.open(io.BytesIO(self.phone.read_file(f.path))))
+            raw = Image.open(io.BytesIO(self.phone.read_file(f.path)))
+            self._remember(f.path, read_photo, raw)
+            img = ImageOps.exif_transpose(raw)
             img.load()
             img = img.convert("RGB")
             img.thumbnail((2560, 2560), Image.LANCZOS)
@@ -92,6 +98,12 @@ class MediaCache:
                 while len(self.images) > self.MAX_IMAGES:
                     self.images.popitem(last=False)
             return img
+
+    def _remember(self, path: str, read, *args) -> None:
+        try:
+            self.infos[path] = read(*args)
+        except Exception:
+            pass
 
     def video(self, f) -> tuple[Path, str, Path | None]:
         with self._key_lock("file:" + f.path):
@@ -111,12 +123,13 @@ class MediaCache:
             path = self.files[f.path]
             if f.path not in self.probes:
                 self.probes[f.path] = convert._probe(path)
+                self._remember(f.path, read_video, path, self.probes[f.path])
             if f.path not in self.wavs:
                 wav = None
                 if "Audio:" in self.probes[f.path]:
                     wav = path.with_name(path.name + ".wav")
                     subprocess.run([convert._ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(path),
-                                    "-vn", "-ac", "2", "-ar", "44100", str(wav)], creationflags=_NO_WINDOW)
+                                    "-map", "0:a:0", "-ac", "2", "-ar", "44100", str(wav)], creationflags=_NO_WINDOW)
                     wav = wav if wav.exists() else None
                 self.wavs[f.path] = wav
             self._trim()
@@ -175,6 +188,7 @@ class VideoPlayer:
         self.path: Path | None = None
         self.duration = 0.0
         self.has_audio = False
+        self.hdr: str | None = None
         self.proc = None
         self.frames: queue.Queue = queue.Queue(maxsize=FPS)
         self.playing = False
@@ -193,6 +207,7 @@ class VideoPlayer:
         m = re.search(r"Duration: (\d+):(\d+):([\d.]+)", info)
         self.duration = int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]) if m else 0.0
         self.has_audio = "Audio:" in info
+        self.hdr = convert.hdr_transfer(info)
         m = re.search(r"Video: .*?, (\d{2,5})x(\d{2,5})", info)
         self.size = (int(m[1]), int(m[2])) if m else (16, 9)
         rot = re.search(r"rotation of (-?[\d.]+)", info)
@@ -208,8 +223,7 @@ class VideoPlayer:
         self._gen += 1
         gen = self._gen
         w, h = max(2, self.canvas.winfo_width() // 2 * 2), max(2, self.canvas.winfo_height() // 2 * 2)
-        vf = (f"scale={w}:{h}:force_original_aspect_ratio=decrease,"
-              f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color={DARK.lstrip('#')}")
+        vf = self._filter(w, h)
         cmd = [convert._ffmpeg(), "-hide_banner", "-loglevel", "error", "-ss", f"{self.pos:.3f}",
                "-i", str(self.path), "-an", "-vf", vf, "-r", str(FPS), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
         self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=_NO_WINDOW)
@@ -223,7 +237,7 @@ class VideoPlayer:
             _unlink(self._seek_wav)
             wav = self._seek_wav = self.tmp / f"audio_{gen}.wav"
             subprocess.run([convert._ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{self.pos:.3f}",
-                            "-i", str(self.path), "-vn", "-ac", "2", "-ar", "44100", str(wav)],
+                            "-i", str(self.path), "-map", "0:a:0", "-ac", "2", "-ar", "44100", str(wav)],
                            creationflags=_NO_WINDOW)
             if wav.exists():
                 winsound.PlaySound(str(wav), winsound.SND_FILENAME | winsound.SND_ASYNC)
@@ -231,6 +245,13 @@ class VideoPlayer:
         self._t0 = time.monotonic()
         self.playing = True
         self._tick()
+
+    def _filter(self, w: int, h: int) -> str:
+        pad = f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color={DARK.lstrip('#')}"
+        if not self.hdr:
+            return f"scale={w}:{h}:force_original_aspect_ratio=decrease,{pad}"
+        return (f"scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+                f"{convert.hdr_filter(self.hdr)},scale=in_color_matrix=bt709,format=rgb24,{pad}")
 
     @staticmethod
     def _reader(proc, frames: queue.Queue, w: int, h: int) -> None:
@@ -276,8 +297,7 @@ class VideoPlayer:
         if not self.path:
             return
         w, h = max(2, self.canvas.winfo_width() // 2 * 2), max(2, self.canvas.winfo_height() // 2 * 2)
-        vf = (f"scale={w}:{h}:force_original_aspect_ratio=decrease,"
-              f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color={DARK.lstrip('#')}")
+        vf = self._filter(w, h)
         r = subprocess.run([convert._ffmpeg(), "-hide_banner", "-loglevel", "error", "-ss", f"{pos:.3f}",
                             "-i", str(self.path), "-an", "-vf", vf, "-frames:v", "1", "-f", "rawvideo",
                             "-pix_fmt", "rgb24", "-"], capture_output=True, creationflags=_NO_WINDOW)
@@ -369,6 +389,13 @@ class Preview(ctk.CTkFrame):
         self.sel_btn = ctk.CTkButton(top, text="", command=self._toggle_select, width=10, font=f(15),
                                      fg_color="transparent", hover_color=DARK, text_color="#0A84FF")
         self.sel_btn.place(relx=1, rely=0.5, x=-12, anchor="e")
+        self.info_icons = info_icons("#0A84FF")
+        self.info_btn = ctk.CTkLabel(top, text="", image=self.info_icons[False], width=30, height=30,
+                                     fg_color=DARK, cursor="hand2")
+        self.info_btn.place(relx=1, rely=0.5, x=-100, anchor="e")
+        self.info_btn.bind("<Button-1>", lambda e: self._toggle_info())
+        self.info_panel: InfoPanel | None = None
+        self._info_shown = None
         mid = ctk.CTkFrame(top, fg_color="transparent")
         mid.place(relx=0.5, rely=0.5, anchor="center")
         self.title = ctk.CTkLabel(mid, text="", font=f(15, "bold"), text_color="#FFFFFF", height=20)
@@ -380,6 +407,7 @@ class Preview(ctk.CTkFrame):
         self.bottom.pack_propagate(False)
         self.play_btn = IconButton(self.bottom, self.ctrl_icons, self._play_pause)
         self.play_btn.pack(side="left", padx=(20, 12))
+        self.volume = VolumeControl(self, self.bottom, DARK, self.sc)
         self.elapsed = ctk.CTkLabel(self.bottom, text="0:00", font=f(12), text_color="#8D8D93", width=40, anchor="e")
         self.elapsed.pack(side="left")
         self.remaining = ctk.CTkLabel(self.bottom, text="", font=f(12), text_color="#8D8D93", width=44, anchor="w")
@@ -414,7 +442,7 @@ class Preview(ctk.CTkFrame):
 
         self.place(relx=0, rely=0, relwidth=1, relheight=1)
         self.lift(self.cover)
-        for key, fn in (("<Escape>", lambda e: self.close()), ("<Left>", lambda e: self.step(-1)),
+        for key, fn in (("<Escape>", lambda e: self._toggle_info() if self.info_panel else self.close()), ("<Left>", lambda e: self.step(-1)),
                         ("<Right>", lambda e: self.step(1)), ("<space>", lambda e: self._play_pause())):
             gallery.bind(key, fn)
         self.after(30, self._poll)
@@ -482,7 +510,10 @@ class Preview(ctk.CTkFrame):
             self.bar.set(0)
             self.elapsed.configure(text="0:00")
             self.remaining.configure(text="")
+            self.volume.hide()
+            self.volume.button.pack_forget()
         else:
+            self.volume.hide()
             self.bottom.pack_forget()
 
         self.full = None
@@ -500,6 +531,29 @@ class Preview(ctk.CTkFrame):
         self._update_select()
         threading.Thread(target=self._load, args=(token, it), daemon=True).start()
         threading.Thread(target=self._prefetch, args=(token,), daemon=True).start()
+
+    def _toggle_info(self) -> None:
+        if self.info_panel:
+            self.info_panel.destroy()
+            self.info_panel = None
+        else:
+            self.info_panel = InfoPanel(self, self.g.family, self._toggle_info)
+            self._info_shown = None
+            self.info_panel.place(relx=1, x=2000, y=60, anchor="ne")
+            self._update_info()
+            self.info_panel.place(relx=1, x=-16, y=60, anchor="ne")
+        self.info_btn.configure(image=self.info_icons[self.info_panel is not None])
+
+    def _update_info(self) -> None:
+        f = self.item.file
+        info = self.mc.infos.get(f.path)
+        if info and info.taken:
+            title = format_datetime(info.taken)
+            if self.title.cget("text") != title:
+                self.title.configure(text=title)
+        if self.info_panel and self._info_shown != (f.path, info is not None):
+            self._info_shown = (f.path, info is not None)
+            self.info_panel.fill(f.name, _fmt_size(f.size), f.mtime, info)
 
     def _prefetch(self, token: int) -> None:
         for d in (1, -1, 2, -2):
@@ -583,6 +637,8 @@ class Preview(ctk.CTkFrame):
                     self.media = (*self.player.size, False)
                     self.canvas.itemconfigure(self.msg_item, text="")
                     self.remaining.configure(text=f"-{_fmt_time(self.player.duration)}")
+                    if self.player.has_audio:
+                        self.volume.button.pack(side="left", padx=(0, 4), before=self.elapsed)
                     self.player.play()
                     self._sync_controls()
                 elif kind == "error":
@@ -591,6 +647,7 @@ class Preview(ctk.CTkFrame):
             pass
         if self.winfo_exists():
             self._update_ring()
+            self._update_info()
             self.after(30, self._poll)
 
     def _show_thumb(self) -> None:
@@ -725,5 +782,6 @@ class Preview(ctk.CTkFrame):
         for key in ("<Escape>", "<Left>", "<Right>", "<space>"):
             self.g.unbind(key)
         self.g.preview = None
+        set_system_volume(1.0)
         self.destroy()
         self.cover.destroy()

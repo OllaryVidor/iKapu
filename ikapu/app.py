@@ -4,25 +4,31 @@ import ctypes
 import json
 import os
 import queue
+import sys
 import threading
 import time
 import tkinter.font as tkfont
+import webbrowser
 from pathlib import Path
 from tkinter import filedialog
+from urllib.parse import urlencode
 
 import customtkinter as ctk
 
-from . import __version__
+from . import __version__, updater
+from .alert import Alert
 from .device import DeviceError, IPhone, apple_support_installed, is_connected
 from .gallery import Gallery, build_items
 from .texts import t as tr
 from .preview import cleanup_stale
-from .widgets import IOSSwitch, set_icon
+from .widgets import IOSSwitch, set_icon, theme_icon
 from .theme import *  # noqa: F403
 from .transfer import Options, Progress, Summary, Transfer, _fmt_size, load_state
 
 APP_NAME = "iKapu"
 SETTINGS = Path(os.environ.get("APPDATA", Path.home())) / APP_NAME / "settings.json"
+REPO_URL = "https://github.com/OllaryVidor/iKapu"
+UPDATE_HELP_URL = f"{REPO_URL}#how-do-i-update-ikapu"
 APPLE_STORE_URL = "ms-windows-store://pdp/?ProductId=9NP83LWLPZ9K"
 
 
@@ -33,15 +39,21 @@ def load_settings() -> dict:
         return {}
 
 
+def saved_theme(cfg: dict) -> str:
+    return cfg.get("theme") if cfg.get("theme") in ("light", "dark") else "system"
+
+
 def save_settings(data: dict) -> None:
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     SETTINGS.write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
 
 
 class App(ctk.CTk):
-    def __init__(self) -> None:
+    def __init__(self, update_failed: bool = False) -> None:
         super().__init__()
-        ctk.set_appearance_mode("system")
+        cfg = load_settings()
+        self.theme = saved_theme(cfg)
+        ctk.set_appearance_mode(self.theme)
         self.title(APP_NAME)
         h = min(760, self.winfo_screenheight() - 90)
         self.geometry(f"600x{h}+{max(0, (self.winfo_screenwidth() - 600) // 2)}+20")
@@ -69,23 +81,31 @@ class App(ctk.CTk):
         self.log_lines: list[tuple[str, str]] = []
         self.log_win = None
 
-        cfg = load_settings()
         self.dest = ctk.StringVar(value=cfg.get("dest", str(Path.home() / "Pictures" / "iPhone")))
         self.convert = ctk.BooleanVar(value=cfg.get("convert", True))
         self.keep = ctk.BooleanVar(value=cfg.get("keep_originals", True))
+        self.sort = ctk.BooleanVar(value=cfg.get("sort_by_month", True))
 
+        self.last_phone = None
         self.fit_job = None
         self._build()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(100, self._pump)
         threading.Thread(target=self._watch_device, daemon=True).start()
 
+        self.alert: Alert | None = None
+        self.update_cancel = threading.Event()
+        if update_failed:
+            self.after(400, self._update_failed)
+        elif updater.is_frozen():
+            threading.Thread(target=self._check_update, daemon=True).start()
+
     def font(self, size: int, weight: str = "normal") -> ctk.CTkFont:
         return ctk.CTkFont(family=self.family, size=size, weight=weight)
 
     def _section(self, parent, title: str) -> ctk.CTkFrame:
         ctk.CTkLabel(parent, text=title.upper(), font=self.font(12), height=18, text_color=SECONDARY,
-                     anchor="w").pack(fill="x", padx=16, pady=(16, 6))
+                     anchor="w").pack(fill="x", padx=16, pady=(11, 4))
         card = ctk.CTkFrame(parent, fg_color=CARD, corner_radius=12)
         card.pack(fill="x")
         return card
@@ -95,7 +115,7 @@ class App(ctk.CTk):
 
     def _switch_row(self, card, text: str, hint: str, var: ctk.BooleanVar, command=None) -> IOSSwitch:
         row = ctk.CTkFrame(card, fg_color="transparent")
-        row.pack(fill="x", padx=16, pady=11)
+        row.pack(fill="x", padx=16, pady=7)
         sw = IOSSwitch(row, variable=var, command=command or self._on_opt, bg=CARD, on=GREEN, off=SWITCH_OFF)
         sw.pack(side="right", padx=(12, 0))
         txt = ctk.CTkFrame(row, fg_color="transparent")
@@ -119,15 +139,16 @@ class App(ctk.CTk):
         self.scroll._scrollbar.configure(width=10)
         self.scroll.pack(fill="both", expand=True)
         wrap = ctk.CTkFrame(self.scroll, fg_color="transparent")
-        wrap.pack(fill="both", expand=True, padx=22, pady=(0, 16))
+        wrap.pack(fill="both", expand=True, padx=22, pady=(0, 10))
         wrap.bind("<Configure>", self._queue_fit)
         self.scroll._parent_canvas.bind("<Configure>", self._queue_fit, add="+")
 
         head = ctk.CTkFrame(wrap, fg_color="transparent")
         head.pack(fill="x", padx=16, pady=(12, 0))
         ctk.CTkLabel(head, text=tr("tagline"), font=self.font(14), height=20, text_color=LABEL).pack(side="left")
-        ctk.CTkLabel(head, text=f"v{__version__}", font=self.font(12), height=20,
-                     text_color=SECONDARY).pack(side="right")
+        theme_btn = ctk.CTkLabel(head, text="", image=theme_icon(*BLUE), width=24, height=20, cursor="hand2")
+        theme_btn.pack(side="right")
+        theme_btn.bind("<Button-1>", self._toggle_theme)
         card = self._section(wrap, tr("sec_device"))
         row = ctk.CTkFrame(card, fg_color="transparent")
         row.pack(fill="x", padx=16, pady=12)
@@ -146,7 +167,7 @@ class App(ctk.CTk):
         card = self._section(wrap, tr("sec_what"))
         row = ctk.CTkFrame(card, fg_color="transparent")
         row.pack(fill="x", padx=16, pady=10)
-        row.pack_configure(pady=12)
+        row.pack_configure(pady=10)
         self.pick_btn = self._link(row, tr("choose"), self._open_gallery)
         self.pick_btn.pack(side="right")
         self.reset_btn = self._link(row, tr("reset_new"), self._reset_selection)
@@ -170,8 +191,6 @@ class App(ctk.CTk):
         txt.pack(side="left", fill="x", expand=True)
         self.dest_label = ctk.CTkLabel(txt, text="", font=self.font(15), text_color=LABEL, anchor="w", height=24)
         self.dest_label.pack(fill="x")
-        ctk.CTkLabel(txt, text=tr("dest_hint"), font=self.font(12), height=18,
-                     text_color=SECONDARY, anchor="w").pack(fill="x")
 
         card = self._section(wrap, tr("sec_settings"))
         self.orig_only = ctk.BooleanVar(value=not self.convert.get())
@@ -185,13 +204,15 @@ class App(ctk.CTk):
         self.sw_orig = self._switch_row(
             card, tr("opt_orig"), tr("opt_orig_hint"),
             self.orig_only, lambda: self._on_mode(not self.orig_only.get()))
+        self._separator(card)
+        self.sw_sort = self._switch_row(card, tr("opt_sort"), tr("opt_sort_hint"), self.sort)
         self._show_dest()
 
         self.start_btn = ctk.CTkButton(wrap, text=tr("start"), height=46, corner_radius=23,
                                        font=self.font(17, "bold"), fg_color=BLUE, hover_color=BLUE_HOVER,
                                        text_color="#FFFFFF", text_color_disabled=("#FFFFFF", "#8D8D93"),
                                        command=self._start_or_stop)
-        self.start_btn.pack(fill="x", pady=(16, 0))
+        self.start_btn.pack(fill="x", pady=(14, 0))
 
         card = self._section(wrap, tr("sec_status"))
         self.status_top = top = ctk.CTkFrame(card, fg_color="transparent")
@@ -213,9 +234,48 @@ class App(ctk.CTk):
         self.last_msg = ctk.CTkLabel(self.msg_row, text="", font=self.font(12), height=18, anchor="w")
         self.last_msg.pack(side="left", fill="x", expand=True)
 
+        foot = ctk.CTkFrame(wrap, fg_color="transparent")
+        foot.pack(fill="x", padx=16, pady=(8, 0))
+        for key, command in (("readme", self._open_readme), ("feedback", self._open_feedback)):
+            link = ctk.CTkLabel(foot, text=tr(key), font=self.font(12), height=18, text_color=BLUE, cursor="hand2")
+            link.pack(side="left", padx=(0, 16))
+            link.bind("<Button-1>", command)
+        ctk.CTkLabel(foot, text=f"v{__version__}", font=self.font(12), height=18,
+                     text_color=SECONDARY).pack(side="right")
+
         self._set_start_enabled(False)
         self._on_opt()
         self._update_selection_ui()
+
+    def _toggle_theme(self, _e=None) -> None:
+        mode = "light" if ctk.get_appearance_mode() == "Dark" else "dark"
+        system = "dark" if ctk.AppearanceModeTracker.detect_appearance_mode() == 1 else "light"
+        self.theme = "system" if mode == system else mode
+        ctk.set_appearance_mode(self.theme)
+        self._persist()
+
+    def _windows_set_titlebar_color(self, color_mode: str) -> None:
+        if not self._window_exists:
+            super()._windows_set_titlebar_color(color_mode)
+            return
+        hwnd = ctypes.windll.user32.GetParent(self.winfo_id())
+        value = ctypes.c_int(color_mode.lower() == "dark")
+        for attribute in (20, 19):
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(value), 4) == 0:
+                break
+        for active in (0, 1):
+            ctypes.windll.user32.SendMessageW(hwnd, 0x86, active, 0)
+
+    def _open_readme(self, _e=None) -> None:
+        webbrowser.open(f"{REPO_URL}#readme")
+
+    def _open_feedback(self, _e=None) -> None:
+        build = sys.getwindowsversion().build
+        info = [f"{APP_NAME} {__version__}", f"Windows {11 if build >= 22000 else 10} ({build})"]
+        if self.last_phone:
+            info += [self.last_phone.model, f"iOS {self.last_phone.ios}"]
+        body = tr("feedback_body", info=" · ".join(info))
+        webbrowser.open(f"{REPO_URL}/issues/new?{urlencode({'body': body})}")
 
     def _show_dest(self) -> None:
         path = self.dest.get()
@@ -242,7 +302,8 @@ class App(ctk.CTk):
         self.sw_keep.title.configure(text_color=LABEL if conv else SECONDARY)
 
     def _persist(self) -> None:
-        data = {"dest": self.dest.get(), "convert": self.convert.get(), "keep_originals": self.keep.get()}
+        data = {"dest": self.dest.get(), "convert": self.convert.get(), "keep_originals": self.keep.get(),
+                "sort_by_month": self.sort.get(), "theme": self.theme}
         save_settings(data)
 
     def _browse(self) -> None:
@@ -380,6 +441,7 @@ class App(ctk.CTk):
                             self.events.put(("device", "connecting"))
                             self.phone.connect()
                         files = self.phone.scan_media()
+                        self.last_phone = self.phone.info
                         self.events.put(("device", "ok", self.phone.info))
                         self.events.put(("files", files))
                         self.scanned = True
@@ -405,7 +467,8 @@ class App(ctk.CTk):
             self.start_btn.configure(text=tr("stopping"), state="disabled")
             return
         opts = Options(dest=Path(self.dest.get()), convert=self.convert.get(),
-                       keep_originals=self.keep.get(), only=self.selection)
+                       keep_originals=self.keep.get(), sort_by_month=self.sort.get(),
+                       only=self.selection)
         self.transfer = Transfer(
             self.phone, opts,
             on_progress=lambda p: self.events.put(("progress", Progress(**vars(p)))),
@@ -434,6 +497,7 @@ class App(ctk.CTk):
         self.reset_btn.configure(state=state)
         self.sw_convert.configure(state=state)
         self.sw_orig.configure(state=state)
+        self.sw_sort.configure(state=state)
         self._sync_format(busy)
         if busy:
             self.start_btn.configure(text=tr("stop"), fg_color=RED, hover_color=RED)
@@ -518,6 +582,17 @@ class App(ctk.CTk):
                     last_progress = ev[1]
                 elif kind == "log":
                     self._log(ev[1], ev[2])
+                elif kind == "update":
+                    self._offer_update(ev[1])
+                elif kind == "update_progress":
+                    if self.alert and self.alert.progress is not None:
+                        self.alert.set_progress(ev[1])
+                elif kind == "update_failed":
+                    self._update_failed()
+                elif kind == "update_ready":
+                    updater.start_swap(ev[1])
+                    self._on_close()
+                    return
                 elif kind == "device":
                     self._set_device(*ev[1:])
                 elif kind == "files":
@@ -538,7 +613,58 @@ class App(ctk.CTk):
             self._show_progress(last_progress)
         self.after(100, self._pump)
 
+    def _check_update(self) -> None:
+        up = updater.check()
+        if up:
+            self.events.put(("update", up))
+
+    def _offer_update(self, up: updater.Update) -> None:
+        if self.transfer or self.gallery or self.alert:
+            return
+        self.alert = Alert(self, self.family)
+        self.alert.show(tr("upd_title", v=up.version), tr("upd_text", size=_fmt_size(up.size)),
+                        [(tr("upd_later"), False, self._close_alert), (tr("upd_now"), True, lambda: self._update(up))])
+
+    def _close_alert(self) -> None:
+        if self.alert:
+            self.alert.destroy()
+            self.alert = None
+
+    def _update(self, up: updater.Update) -> None:
+        if not updater.can_self_update():
+            self._download_page()
+            return
+        self.update_cancel.clear()
+        self.alert.show(tr("upd_downloading"), "", [(tr("upd_cancel"), False, self._cancel_update)], progress=0.0)
+        threading.Thread(target=self._run_update, args=(up,), daemon=True).start()
+
+    def _run_update(self, up: updater.Update) -> None:
+        try:
+            stage = updater.download(up, lambda v: self.events.put(("update_progress", v)), self.update_cancel)
+            self.events.put(("update_ready", stage))
+        except updater.UpdateCancelled:
+            pass
+        except Exception:
+            if not self.update_cancel.is_set():
+                self.events.put(("update_failed",))
+
+    def _cancel_update(self) -> None:
+        self.update_cancel.set()
+        self._close_alert()
+
+    def _update_failed(self) -> None:
+        if not self.alert:
+            self.alert = Alert(self, self.family)
+        self.alert.show(tr("upd_failed"), tr("upd_failed_text", v=__version__),
+                        [(tr("upd_close"), False, self._close_alert), (tr("upd_download"), True, self._download_page)],
+                        link=(tr("upd_help"), tr("readme"), lambda: webbrowser.open(UPDATE_HELP_URL)))
+
+    def _download_page(self) -> None:
+        webbrowser.open(f"{REPO_URL}/releases/latest")
+        self._close_alert()
+
     def _on_close(self) -> None:
+        self.update_cancel.set()
         if self.transfer:
             self.transfer.cancel()
         self.phone.close()
@@ -566,9 +692,39 @@ def _already_running() -> bool:
     return True
 
 
+def _finish_update(target: str, pid: str) -> None:
+    ctk.set_appearance_mode(saved_theme(load_settings()))
+    win = ctk.CTk()
+    win.title(tr("upd_installing"))
+    win.geometry(f"340x130+{(win.winfo_screenwidth() - 340) // 2}+{(win.winfo_screenheight() - 130) // 3}")
+    win.resizable(False, False)
+    win.configure(fg_color=BG)
+    win.protocol("WM_DELETE_WINDOW", lambda: None)
+    set_icon(win)
+    ctk.CTkLabel(win, text=tr("upd_installing"), font=("Segoe UI", 16, "bold"), text_color=LABEL).pack(pady=(24, 0))
+    ctk.CTkLabel(win, text=tr("upd_installing_text"), font=("Segoe UI", 13), text_color=SECONDARY).pack()
+    bar = ctk.CTkProgressBar(win, height=6, width=280, progress_color=BLUE, fg_color=SEPARATOR, mode="indeterminate")
+    bar.pack(pady=12)
+    bar.start()
+    worker = threading.Thread(target=updater.finish_update, args=(Path(target), int(pid)))
+    worker.start()
+
+    def poll() -> None:
+        if worker.is_alive():
+            win.after(100, poll)
+        else:
+            win.destroy()
+    poll()
+    win.mainloop()
+
+
 def main() -> None:
+    if len(sys.argv) == 4 and sys.argv[1] == updater.SWAP_ARG:
+        _finish_update(sys.argv[2], sys.argv[3])
+        return
     if _already_running():
         return
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("iKapu")
     cleanup_stale()
-    App().mainloop()
+    updater.cleanup()
+    App(update_failed=updater.FAILED_ARG in sys.argv).mainloop()

@@ -13,20 +13,20 @@ iKapu saves your photos and videos in formats Windows can open, and checks every
 - no trial period, no locked features, no ads
 - no account needed
 
-<img src="docs/screenshot.png" alt="iKapu main window" width="480">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img src="docs/screenshot.png" alt="iKapu main window" width="480">
+</picture>
 
 ## Why not just use File Explorer?
 
-Copying from an iPhone in File Explorer can stop halfway or leave you with damaged files, and Windows may ask you to buy an extension to open the result. iKapu avoids this:
+Copying from an iPhone in File Explorer can stop halfway or leave you with damaged files. iKapu avoids this:
 
 | Problem | What iKapu does |
 |---|---|
-| The iPhone converts files while they are being copied | Reads the original files directly |
-| A file arrives incomplete or damaged | Checks the size and checksum of every file, and tries up to 3 times |
-| HEIC photos and HEVC videos don't open on Windows | Can convert them to JPG and MP4 |
+| A file arrives incomplete or damaged | Checks every file after copying, and tries again if something is wrong |
+| Photos (HEIC) or videos (HEVC) don't open on Windows | Converts them to JPG and MP4 |
 | You copy the same files again and again | Remembers what was already transferred |
-
-Many iPhone transfer programs are paid, or stop after a certain number of files until you upgrade. iKapu has no paid version, so there is nothing to upgrade to.
 
 ## Getting started
 
@@ -38,45 +38,64 @@ You need:
 
 Then:
 
-1. [Download](https://github.com/OllaryVidor/iKapu/releases/latest) and extract the ZIP, then start `iKapu.exe`. Don't move it out of its folder.
+1. [Download](https://github.com/OllaryVidor/iKapu/releases/latest) the ZIP, extract all of it, and start `iKapu.exe` from the extracted folder.
 2. Connect the iPhone, unlock it, and tap **Trust** if it asks.
 3. Click **Start Transfer** to copy everything new, or **Choose** to pick photos and videos yourself.
 
-Files are sorted into year and month folders, for example `Pictures\iPhone\2026\12`.
+> **Windows shows a blue warning?** That is because iKapu is not digitally signed yet. Click **More info**, then **Run anyway**.
 
-> iKapu is not digitally signed, so Windows may show an "unknown publisher" warning the first time you start it.
+## Choosing photos and videos
+
+Click **Choose** to see what is on the iPhone. Click or drag to select, and use the icon in the corner of a picture to open it in full size. There you can play videos and Live Photos, and click **ⓘ** to see the date, camera, resolution and size.
 
 ## Settings
 
 | Setting | What you get |
 |---|---|
-| **Windows-friendly format** | HEIC photos become JPG and HEVC videos become MP4. Files that already open on Windows are copied unchanged. |
-| **Keep original files** | You also get the untouched iPhone files, in an `Originals` folder inside the chosen folder. |
+| **Windows-friendly format** | Photos as JPG and videos as MP4, so they open on any PC. |
+| **Keep original files** | Also the untouched iPhone files, in a folder called `Originals`. |
 | **Original format only** | Only the untouched iPhone files, without conversion. |
+| **Sort by year and month** | Files go into folders like `2026\12`. Turn it off to save everything into one folder. |
 
-Converting loses a very small amount of quality. For HDR photos and videos the difference can be visible, so iKapu always keeps their originals too.
+**Not sure? Leave everything as it is.** You get files that open on Windows, and the originals too.
+
+Existing files are never overwritten. If a name is already taken, the new file gets a number.
+
+Click the moon or sun icon in the top right corner to switch between light and dark mode.
 
 ## Good to know
 
 ### Why do I see fewer photos than on my iPhone?
 
-**iKapu only sees what is physically stored on the iPhone.** With iCloud Photos turned on, many pictures may exist only in iCloud, and the iPhone just shows a small preview of them. Those can't be copied over a cable.
+Probably because some of them are only in iCloud. iKapu copies what is **stored on the iPhone itself**.
 
-To get them too, download them to the iPhone first: **Settings → your name → iCloud → Photos → Download and Keep Originals**. Wait until the download finishes, then reconnect the cable.
+To copy the rest too, download them to the iPhone first:
 
-iCloud photos that are already downloaded to the iPhone do appear in iKapu, with their original name and date.
+1. On the iPhone, open **Settings → your name → iCloud → Photos**.
+2. Choose **Download and Keep Originals**.
+3. Wait until the download finishes, then connect the cable again.
 
 ### Why do I see a photo I already deleted?
 
-Deleted photos stay on the iPhone for about 30 days, in the **Recently Deleted** album. Until then they are still on the device, so iKapu shows them. Use **Choose** if you don't want to copy them.
+Deleted photos stay on the iPhone for about 30 days, in the **Recently Deleted** album. If you don't want to copy them, use **Choose** and leave them out.
 
 ### What does "new" mean?
 
-Anything iKapu has not yet copied from that iPhone. The list is kept on your PC, separately for each iPhone, so changing the destination folder doesn't copy everything again. Files you copied with another program count as new. To copy something again, select it with **Choose**.
+Anything iKapu has not yet copied from that iPhone, even if you change the destination folder. Files you copied with another program count as new.
+
+To copy something again, select it with **Choose**.
 
 ### What happens if the transfer is interrupted?
 
-Files that were already copied are kept, and unfinished ones are discarded. Start the transfer again and it continues with the remaining files.
+Nothing is lost. Start the transfer again and it continues with the remaining files.
+
+### Why does a video take so long?
+
+Converting a video takes much longer than copying it, especially 4K HDR at 60 fps: one minute of video can take several minutes. If you are in a hurry, turn on **Original format only**.
+
+### Does converting reduce the quality?
+
+Very slightly, and you normally won't notice it. HDR photos and videos lose some of their extra brightness, so iKapu always keeps their originals too.
 
 ### Are Live Photos supported?
 
@@ -88,11 +107,23 @@ No. iKapu only reads from it. It never deletes or modifies your photos.
 
 ### Where do my files go?
 
-Only to the folder you choose on your PC. iKapu doesn't upload anything.
+Only to the folder you choose on your PC. iKapu never uploads your files or any personal data. It only goes online to look for a newer version of itself.
+
+### How do I update iKapu?
+
+When a new version is available, iKapu tells you when you start it. Click **Update** and it does the rest, or **Later** to skip it for now.
+
+If that doesn't work, update by hand:
+
+1. [Download](https://github.com/OllaryVidor/iKapu/releases/latest) the new ZIP.
+2. Close iKapu.
+3. Extract the ZIP over the old folder, and replace the files when Windows asks.
+
+Your settings and the list of transferred files are kept.
 
 ## Feedback
 
-Found a problem or have an idea? [Open an issue](https://github.com/OllaryVidor/iKapu/issues). For problems, please include your iKapu version (top right corner of the window), your iPhone model and iOS version, and what happened.
+Found a problem or have an idea? Click **Feedback** at the bottom of the iKapu window, or [write here](https://github.com/OllaryVidor/iKapu/issues/new). A free GitHub account is needed.
 
 ## Running from source
 

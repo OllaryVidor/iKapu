@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import tkinter as tk
 from pathlib import Path
 import tkinter.font
@@ -68,6 +69,7 @@ class IOSSwitch(tk.Canvas):
         self._img = self.create_image(0, 0, anchor="nw")
         self.bind("<Button-1>", self._toggle)
         self._draw()
+        ctk.AppearanceModeTracker.add(lambda _mode: self._draw() if self.winfo_exists() else None, self)
 
     def _c(self, key: str) -> str:
         light, dark = self.colors[key]
@@ -246,6 +248,29 @@ class IOSSegmented(tk.Canvas):
         img = img.filter(ImageFilter.GaussianBlur(2 * self.scale * SS))
         ImageDraw.Draw(img).rounded_rectangle(box, radius=r, fill=_rgb(self._c("pill")) + (255,))
         return img.resize((self.seg_w + 2 * self.margin, self.h), Image.LANCZOS)
+
+
+def theme_icon(light: str, dark: str) -> ctk.CTkImage:
+    n = 160
+    moon = Image.new("RGBA", (n, n), light)
+    mask = Image.new("L", (n, n), 0)
+    d = ImageDraw.Draw(mask)
+    d.ellipse((18, 18, 142, 142), fill=255)
+    d.ellipse((62, 2, 170, 110), fill=0)
+    moon.putalpha(mask)
+
+    sun = Image.new("RGBA", (n, n), dark)
+    mask = Image.new("L", (n, n), 0)
+    d = ImageDraw.Draw(mask)
+    d.ellipse((48, 48, 112, 112), fill=255)
+    for i in range(8):
+        dx, dy = math.cos(i * math.pi / 4), math.sin(i * math.pi / 4)
+        x0, y0, x1, y1 = 80 + 48 * dx, 80 + 48 * dy, 80 + 68 * dx, 80 + 68 * dy
+        d.line((x0, y0, x1, y1), fill=255, width=12)
+        for x, y in ((x0, y0), (x1, y1)):
+            d.ellipse((x - 6, y - 6, x + 6, y + 6), fill=255)
+    sun.putalpha(mask)
+    return ctk.CTkImage(moon, sun, size=(20, 20))
 
 
 class ChevronButton(tk.Canvas):

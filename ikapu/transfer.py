@@ -23,6 +23,7 @@ class Options:
     dest: Path
     convert: bool = True
     keep_originals: bool = True
+    sort_by_month: bool = True
     only: set[str] | None = None
 
 
@@ -123,19 +124,12 @@ class Transfer:
         if not local:
             return
 
-        ym = None
-        for f, path in local:
-            if f.ext not in convert.VIDEO_EXT:
-                ym = convert.photo_date(path)
-                break
-        if ym is None:
-            m = local[0][0].mtime
-            ym = (m.year, m.month)
-        sub = Path(f"{ym[0]:04d}") / f"{ym[1]:02d}"
+        sub = self._subfolder(local) if self.opts.sort_by_month else Path()
+        stem = self._free_stem([f for f, _ in local], sub)
 
         for f, path in local:
             try:
-                did_convert = self._place(f, path, sub)
+                did_convert = self._place(f, path, sub, stem)
                 s.copied += 1
                 s.converted += did_convert
                 self.state[file_key(f)] = str(self.opts.dest / sub)
@@ -147,7 +141,33 @@ class Transfer:
             self.p.done_files += 1
             self.on_progress(self.p)
 
-    def _place(self, f: RemoteFile, path: Path, sub: Path) -> bool:
+    def _subfolder(self, local: list[tuple[RemoteFile, Path]]) -> Path:
+        ym = None
+        for f, path in local:
+            if f.ext not in convert.VIDEO_EXT:
+                ym = convert.photo_date(path)
+                break
+        if ym is None:
+            m = local[0][0].mtime
+            ym = (m.year, m.month)
+        return Path(f"{ym[0]:04d}") / f"{ym[1]:02d}"
+
+    def _free_stem(self, files: list[RemoteFile], sub: Path) -> str:
+        exts = {f.ext for f in files}
+        if exts & convert.HEIC_EXT:
+            exts.add(".jpg")
+        if exts & convert.VIDEO_EXT:
+            exts.add(".mp4")
+        dirs = (self.opts.dest / sub, self.opts.dest / tr("originals_folder") / sub)
+        base = stem = files[0].stem
+        i = 0
+        while any((d / (stem + ext)).exists() for d in dirs for ext in exts):
+            i += 1
+            stem = f"{base}_{i}"
+        return stem
+
+    def _place(self, f: RemoteFile, path: Path, sub: Path, stem: str) -> bool:
+        name = stem + Path(f.name).suffix
         main_dir = self.opts.dest / sub
         orig_dir = self.opts.dest / tr("originals_folder") / sub
         main_dir.mkdir(parents=True, exist_ok=True)
@@ -161,12 +181,12 @@ class Transfer:
                 target_ext = ".mp4"
 
         if target_ext is None:
-            _move(path, _unique(main_dir / f.name), ts)
+            _move(path, _unique(main_dir / name), ts)
             return False
 
         hdr = convert.photo_is_hdr(path) if target_ext == ".jpg" else convert.video_is_hdr(path)
 
-        out = _unique(main_dir / (f.stem + target_ext))
+        out = _unique(main_dir / (stem + target_ext))
         self.p.stage = tr("tr_converting", name=f.name)
         self.on_progress(self.p)
         try:
@@ -178,13 +198,13 @@ class Transfer:
         except Exception as e:
             out.unlink(missing_ok=True)
             self.log(tr("tr_convert_failed", name=f.name, err=e), "warn")
-            _move(path, _unique(main_dir / f.name), ts)
+            _move(path, _unique(main_dir / name), ts)
             return False
 
         if self.opts.keep_originals or hdr:
             self.hdr_kept += hdr and not self.opts.keep_originals
             orig_dir.mkdir(parents=True, exist_ok=True)
-            _move(path, _unique(orig_dir / f.name), ts)
+            _move(path, _unique(orig_dir / name), ts)
         return True
 
     def _download(self, f: RemoteFile) -> Path | None:
