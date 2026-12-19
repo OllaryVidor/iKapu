@@ -242,7 +242,8 @@ class App(ctk.CTk):
 
         foot = ctk.CTkFrame(wrap, fg_color="transparent")
         foot.pack(fill="x", padx=16, pady=(8, 0))
-        for key, command in (("readme", self._open_readme), ("feedback", self._open_feedback)):
+        for key, command in (("readme", self._open_readme), ("feedback", self._open_feedback),
+                             ("support", self._open_support)):
             link = ctk.CTkLabel(foot, text=tr(key), font=self.font(12), height=18, text_color=BLUE, cursor="hand2")
             link.pack(side="left", padx=(0, 16))
             link.bind("<Button-1>", command)
@@ -274,6 +275,9 @@ class App(ctk.CTk):
 
     def _open_readme(self, _e=None) -> None:
         webbrowser.open(f"{REPO_URL}#readme")
+
+    def _open_support(self, _e=None) -> None:
+        webbrowser.open(f"{REPO_URL}#support-ikapu")
 
     def _open_feedback(self, _e=None) -> None:
         build = sys.getwindowsversion().build

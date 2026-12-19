@@ -76,6 +76,7 @@ TEXTS = {
 
     "readme": "Read me",
     "feedback": "Feedback",
+    "support": "Support iKapu",
     "feedback_body": "\n\n\n---\nAdded automatically to help with troubleshooting: {info}",
     "log_start": "Starting transfer…",
     "files_progress": "{done} / {total} files",
