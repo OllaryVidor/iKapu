@@ -4,7 +4,7 @@
 
 iKapu saves your photos and videos in formats Windows can open, and checks every file after copying it.
 
-[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-007AFF?style=for-the-badge)](https://github.com/OllaryVidor/iKapu/releases/latest)
+<a href="https://github.com/OllaryVidor/iKapu/releases/latest"><img src="docs/download.svg" alt="Download for Windows" width="260" height="48"></a>
 
 **Completely free, with every feature included:**
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import ctypes
 import posixpath
 import re
 import socket
@@ -30,6 +31,7 @@ CHUNK = 1024 * 1024
 SKIP_EXT = {".aae", ".plist", ".db", ".sqlite"}
 ICLOUD_EXT = {".jpg", ".jpeg", ".heic", ".heif", ".png", ".gif", ".webp", ".tif", ".tiff", ".dng",
               ".mov", ".mp4", ".m4v"}
+USB_PRESENT = 0x101
 PACKAGES_KEY = (r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion"
                 r"\AppModel\Repository\Packages")
 
@@ -87,6 +89,17 @@ def is_connected() -> bool:
         return any(d.is_usb for d in _run(usbmux.list_devices(), 10))
     except Exception:
         return False
+
+
+def is_plugged_in() -> bool:
+    cfg = ctypes.WinDLL("cfgmgr32")
+    size = ctypes.c_ulong()
+    if cfg.CM_Get_Device_ID_List_SizeW(ctypes.byref(size), "USB", USB_PRESENT):
+        return False
+    buf = ctypes.create_unicode_buffer(size.value)
+    if cfg.CM_Get_Device_ID_ListW("USB", buf, size, USB_PRESENT):
+        return False
+    return re.search(r"VID_05AC&PID_12[9A]", buf[:], re.I) is not None
 
 
 def apple_service_running() -> bool:
@@ -162,7 +175,7 @@ class IPhone:
 
     @staticmethod
     async def _aconnect():
-        lockdown = await create_using_usbmux(autopair=True, pair_timeout=60)
+        lockdown = await create_using_usbmux(autopair=True, pair_timeout=60, connection_type="USB")
         afc = AfcService(lockdown)
         await afc.__aenter__()
         return lockdown, afc

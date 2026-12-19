@@ -19,7 +19,7 @@ import customtkinter as ctk
 from . import __version__, updater
 from .alert import Alert
 from .crossfade import crossfade
-from .device import DeviceError, IPhone, apple_service_running, find_apple_app, is_connected
+from .device import DeviceError, IPhone, apple_service_running, find_apple_app, is_connected, is_plugged_in
 from .gallery import Gallery, build_items
 from .texts import t as tr
 from .preview import cleanup_stale
@@ -31,6 +31,7 @@ APP_NAME = "iKapu"
 SETTINGS = Path(os.environ.get("APPDATA", Path.home())) / APP_NAME / "settings.json"
 REPO_URL = "https://github.com/OllaryVidor/iKapu"
 UPDATE_HELP_URL = f"{REPO_URL}#how-do-i-update-ikapu"
+REPLUG_AFTER = 20
 APPLE_STORE_URL = "ms-windows-store://pdp/?ProductId=9NP83LWLPZ9K"
 
 
@@ -95,6 +96,7 @@ class App(ctk.CTk):
         self._build()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(100, self._pump)
+        self.unseen_since: float | None = None
         threading.Thread(target=self._watch_device, daemon=True).start()
 
         self.alert: Alert | None = None
@@ -461,6 +463,8 @@ class App(ctk.CTk):
         while True:
             if not self.transfer and not self.connecting:
                 present = is_connected()
+                if present:
+                    self.unseen_since = None
                 if present and (self.phone.info is None or not self.scanned):
                     self.connecting = True
                     try:
@@ -490,7 +494,13 @@ class App(ctk.CTk):
 
     def _apple_state(self) -> tuple:
         if apple_service_running():
-            return "device", "none"
+            if not is_plugged_in():
+                self.unseen_since = None
+                return "device", "none"
+            self.unseen_since = self.unseen_since or time.monotonic()
+            waited = time.monotonic() - self.unseen_since
+            return "device", "detecting" if waited < REPLUG_AFTER else "replug"
+        self.unseen_since = None
         app = find_apple_app()
         return ("device", "open", app) if app else ("device", "apple")
 
